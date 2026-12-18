@@ -5,6 +5,8 @@ import com.kakum.lodge.dto.BookingResponse;
 import com.kakum.lodge.exception.BadRequestException;
 import com.kakum.lodge.exception.NotFoundException;
 import com.kakum.lodge.model.Booking;
+import com.kakum.lodge.model.BookingEvent;
+import com.kakum.lodge.pricing.PriceQuote;
 import com.kakum.lodge.repository.BookingRepository;
 import com.kakum.lodge.repository.CabinRepository;
 import org.springframework.stereotype.Service;
@@ -16,10 +18,12 @@ public class BookingService {
 
     private final BookingRepository bookings;
     private final CabinRepository cabins;
+    private final BookingHistoryService history;
 
-    public BookingService(BookingRepository bookings, CabinRepository cabins) {
+    public BookingService(BookingRepository bookings, CabinRepository cabins, BookingHistoryService history) {
         this.bookings = bookings;
         this.cabins = cabins;
+        this.history = history;
     }
 
     public List<BookingResponse> list(Long cabinId) {
@@ -33,20 +37,31 @@ public class BookingService {
         checkRequest(r);
         Booking saved = bookings.save(new Booking(null, r.cabinId(), r.checkIn(), r.checkOut(),
                 r.guests(), r.guestName(), r.phone()));
+        history.record(saved, BookingEvent.Type.CREATED, BookingEvent.Source.FRONT_DESK);
         return toResponse(saved);
     }
 
     public BookingResponse update(Long id, BookingRequest r) {
-        find(id);
+        Booking existing = find(id);
         checkRequest(r);
         Booking saved = bookings.save(new Booking(id, r.cabinId(), r.checkIn(), r.checkOut(),
-                r.guests(), r.guestName(), r.phone()));
+                r.guests(), r.guestName(), r.phone(), keptPrice(existing, r)));
+        history.record(saved, BookingEvent.Type.UPDATED, BookingEvent.Source.FRONT_DESK);
         return toResponse(saved);
     }
 
     public void delete(Long id) {
-        find(id);
+        Booking existing = find(id);
         bookings.deleteById(id);
+        history.record(existing, BookingEvent.Type.CANCELLED, BookingEvent.Source.FRONT_DESK);
+    }
+
+    /** The agreed price still applies only if the cabin and dates are unchanged. History keeps the original either way. */
+    private static PriceQuote keptPrice(Booking existing, BookingRequest r) {
+        boolean sameStay = existing.getCabinId().equals(r.cabinId())
+                && existing.getCheckIn().equals(r.checkIn())
+                && existing.getCheckOut().equals(r.checkOut());
+        return sameStay ? existing.getPrice() : null;
     }
 
     private void checkRequest(BookingRequest r) {
