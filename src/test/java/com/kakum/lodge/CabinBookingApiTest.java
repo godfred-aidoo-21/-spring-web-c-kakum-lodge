@@ -196,6 +196,26 @@ class CabinBookingApiTest {
     }
 
     @Test
+    void stayLongerThan90NightsIsRejected() throws Exception {
+        book(2, "key-00000001", body("2027-02-10", "2027-05-12", 3))   // 91 nights
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields.checkOut").value("must be at most 90 nights after checkIn"));
+    }
+
+    @Test
+    void overlongGuestNameAndPhoneAreRejected() throws Exception {
+        String body = """
+                {"checkIn":"2027-02-10","checkOut":"2027-02-13","guests":3,
+                 "guestName":"%s","phone":"%s"}
+                """.formatted("A".repeat(101), "0".repeat(21));
+
+        book(2, "key-00000001", body)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields.guestName").exists())
+                .andExpect(jsonPath("$.fields.phone").exists());
+    }
+
+    @Test
     void malformedJsonIsRejected() throws Exception {
         book(2, "key-00000001", "{\"checkIn\":\"not-a-date\"")
                 .andExpect(status().isBadRequest())

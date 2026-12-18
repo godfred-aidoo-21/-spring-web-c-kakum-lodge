@@ -1,5 +1,6 @@
 package com.kakum.lodge.pricing;
 
+import com.kakum.lodge.config.LodgeProperties;
 import com.kakum.lodge.model.Cabin;
 import org.springframework.stereotype.Component;
 
@@ -12,6 +13,12 @@ import java.util.List;
 @Component
 public class FlatRatePricingPolicy implements PricingPolicy {
 
+    private final String currency;
+
+    public FlatRatePricingPolicy(LodgeProperties lodge) {
+        this.currency = lodge.currency().getCurrencyCode();
+    }
+
     @Override
     public PriceQuote quote(Cabin cabin, LocalDate checkIn, LocalDate checkOut) {
         BigDecimal rate = Money.round(cabin.getNightlyRate());
@@ -21,6 +28,6 @@ public class FlatRatePricingPolicy implements PricingPolicy {
             nights.add(new NightlyRate(night, rate));
         }
 
-        return PriceQuote.forNights(Money.CURRENCY, nights);
+        return PriceQuote.forNights(currency, nights);
     }
 }

@@ -17,6 +17,7 @@ import com.kakum.lodge.pricing.PricingPolicy;
 import com.kakum.lodge.repository.BookingRepository;
 import com.kakum.lodge.repository.CabinRepository;
 import com.kakum.lodge.repository.IdempotencyRepository;
+import com.kakum.lodge.validation.MaxStay;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
@@ -39,7 +40,7 @@ public class CabinBookingService {
 
     public static final String IDEMPOTENCY_KEY = "Idempotency-Key";
     private static final Pattern KEY_FORMAT = Pattern.compile("[A-Za-z0-9-]{8,64}");
-    private static final int MAX_AVAILABILITY_NIGHTS = 90;
+    private static final int KEY_LOCK_STRIPES = 256;
 
     private final BookingRepository bookings;
     private final CabinRepository cabins;
@@ -48,8 +49,9 @@ public class CabinBookingService {
     private final PricingPolicy pricing;
     private final Clock clock;
 
-    // One lock object per key and per cabin.
-    private final Map<String, Object> keyLocks = new ConcurrentHashMap<>();
+    // Keys share a fixed set of locks, so memory never grows with the number of keys.
+    // There is one lock per cabin, and the number of cabins is small.
+    private final Object[] keyLocks = newLocks(KEY_LOCK_STRIPES);
     private final Map<Long, Object> cabinLocks = new ConcurrentHashMap<>();
 
     public CabinBookingService(BookingRepository bookings, CabinRepository cabins,
@@ -68,7 +70,7 @@ public class CabinBookingService {
         String fingerprint = fingerprint(cabinId, request);
 
         // The key lock stops the same request from being processed twice at once.
-        synchronized (lockFor(keyLocks, idempotencyKey)) {
+        synchronized (keyLockFor(idempotencyKey)) {
             Optional<IdempotencyRecord> previous = idempotency.findByKey(idempotencyKey);
             if (previous.isPresent()) {
                 return replay(previous.get(), fingerprint);
@@ -80,7 +82,7 @@ public class CabinBookingService {
             PriceQuote price = pricing.quote(cabin, request.checkIn(), request.checkOut());
 
             // The cabin lock stops two different requests from booking overlapping dates.
-            synchronized (lockFor(cabinLocks, cabinId)) {
+            synchronized (cabinLockFor(cabinId)) {
                 rejectOverlap(cabinId, request.checkIn(), request.checkOut());
                 Booking saved = commit(idempotencyKey, fingerprint, newBooking(cabinId, request, price));
                 return new BookingResult(BookingMapper.toBookingResponse(saved), false);
@@ -90,9 +92,6 @@ public class CabinBookingService {
 
     public AvailabilityResponse availability(Long cabinId, LocalDate from, LocalDate to) {
         checkDates(from, to, "from", "to");
-        if (ChronoUnit.DAYS.between(from, to) > MAX_AVAILABILITY_NIGHTS) {
-            throw BadRequestException.forField("to", "must be at most " + MAX_AVAILABILITY_NIGHTS + " nights after from");
-        }
         Cabin cabin = findCabin(cabinId);
 
         List<AvailabilityResponse.DateRange> bookedRanges = bookings.findByCabinId(cabinId).stream()
@@ -130,6 +129,7 @@ public class CabinBookingService {
         }
     }
 
+    /** Also enforced on the request DTO; checked here too so any caller of the service is protected. */
     private void checkDates(LocalDate start, LocalDate end, String startField, String endField) {
         LocalDate today = LocalDate.now(clock);
         if (start.isBefore(today)) {
@@ -137,6 +137,9 @@ public class CabinBookingService {
         }
         if (!end.isAfter(start)) {
             throw BadRequestException.forField(endField, "must be after " + startField);
+        }
+        if (ChronoUnit.DAYS.between(start, end) > MaxStay.MAX_NIGHTS) {
+            throw BadRequestException.forField(endField, "must be at most " + MaxStay.MAX_NIGHTS + " nights after " + startField);
         }
     }
 
@@ -185,7 +188,19 @@ public class CabinBookingService {
         }
     }
 
-    private static <K> Object lockFor(Map<K, Object> locks, K key) {
-        return locks.computeIfAbsent(key, k -> new Object());
+    private Object keyLockFor(String idempotencyKey) {
+        return keyLocks[Math.floorMod(idempotencyKey.hashCode(), keyLocks.length)];
+    }
+
+    private Object cabinLockFor(Long cabinId) {
+        return cabinLocks.computeIfAbsent(cabinId, id -> new Object());
+    }
+
+    private static Object[] newLocks(int count) {
+        Object[] locks = new Object[count];
+        for (int i = 0; i < count; i++) {
+            locks[i] = new Object();
+        }
+        return locks;
     }
 }

@@ -188,6 +188,19 @@ class CabinBookingServiceTest {
     }
 
     @Test
+    void stayLongerThan90NightsIsRejectedEvenWhenCalledDirectly() {
+        when(idempotency.findByKey(KEY)).thenReturn(Optional.empty());
+        CabinBookingRequest tooLong = new CabinBookingRequest(
+                CHECK_IN, CHECK_IN.plusDays(91), 3, "Ama Mensah", "0244000111");
+
+        assertThatThrownBy(() -> service.book(2L, KEY, tooLong))
+                .isInstanceOfSatisfying(BadRequestException.class,
+                        e -> assertThat(e.getFields()).containsKey("checkOut"));
+        verifyNoInteractions(pricing);
+        verify(bookings, never()).save(any());
+    }
+
+    @Test
     void moreGuestsThanTheCabinSleepsIsRejected() {
         when(idempotency.findByKey(KEY)).thenReturn(Optional.empty());
         when(cabins.findById(2L)).thenReturn(Optional.of(RIVERSIDE));

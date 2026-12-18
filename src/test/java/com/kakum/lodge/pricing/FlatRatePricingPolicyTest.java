@@ -1,16 +1,21 @@
 package com.kakum.lodge.pricing;
 
+import com.kakum.lodge.config.LodgeProperties;
 import com.kakum.lodge.model.Cabin;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Currency;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class FlatRatePricingPolicyTest {
 
-    private final PricingPolicy pricing = new FlatRatePricingPolicy();
+    private final PricingPolicy pricing = new FlatRatePricingPolicy(
+            new LodgeProperties(ZoneId.of("Africa/Accra"), Currency.getInstance("GHS"), Duration.ofHours(24)));
 
     @Test
     void chargesTheNightlyRateForEachNight() {

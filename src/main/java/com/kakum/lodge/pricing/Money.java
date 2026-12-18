@@ -3,10 +3,9 @@ package com.kakum.lodge.pricing;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 
-/** The lodge's money rules in one place. */
+/** The lodge's rounding rule for money in one place. */
 public final class Money {
 
-    public static final String CURRENCY = "GHS";
     private static final int DECIMAL_PLACES = 2;
 
     private Money() {
