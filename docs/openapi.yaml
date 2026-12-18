@@ -1,0 +1,674 @@
+openapi: 3.1.0
+info:
+  title: Kakum Lodge API
+  description: "Cabins and bookings for Kakum Lodge, including retry-safe guest booking."
+  version: 1.1.0
+servers:
+- url: http://localhost:8080
+  description: Generated server url
+tags:
+- name: Booking history
+  description: Append-only record of every change to a booking
+- name: Guest booking
+  description: "Retry-safe, conflict-checked booking for guests"
+- name: Bookings (front desk)
+  description: Used by the front desk. No overlap check or retry protection; guests
+    use Guest booking.
+paths:
+  /api/cabins/{id}:
+    get:
+      tags:
+      - Cabins
+      summary: Fetch one cabin
+      operationId: get
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: The cabin
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CabinResponse"
+        "404":
+          description: Cabin not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    put:
+      tags:
+      - Cabins
+      summary: Change a cabin
+      operationId: update
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CabinRequest"
+        required: true
+      responses:
+        "200":
+          description: Cabin updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CabinResponse"
+        "400":
+          description: Invalid input; fields holds the detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Cabin not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    delete:
+      tags:
+      - Cabins
+      summary: Remove a cabin
+      operationId: delete
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "204":
+          description: Cabin removed
+        "404":
+          description: Cabin not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/bookings/{id}:
+    get:
+      tags:
+      - Bookings (front desk)
+      summary: Fetch one booking
+      operationId: get_1
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: The booking
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookingResponse"
+        "404":
+          description: Booking not found or cancelled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    put:
+      tags:
+      - Bookings (front desk)
+      summary: Change a booking
+      operationId: update_1
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BookingRequest"
+        required: true
+      responses:
+        "200":
+          description: Booking updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookingResponse"
+        "400":
+          description: "Invalid input, or check-out not after check-in"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Booking or cabin not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    delete:
+      tags:
+      - Bookings (front desk)
+      summary: Cancel a booking
+      description: Removes it from the active bookings; its history is kept.
+      operationId: delete_1
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "204":
+          description: Booking cancelled
+        "404":
+          description: Booking not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/cabins:
+    get:
+      tags:
+      - Cabins
+      summary: List the cabins
+      operationId: list
+      responses:
+        "200":
+          description: All cabins
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CabinResponse"
+    post:
+      tags:
+      - Cabins
+      summary: Add a cabin
+      operationId: create
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CabinRequest"
+        required: true
+      responses:
+        "201":
+          description: Cabin created
+          headers:
+            Location:
+              description: URI of the cabin
+              style: simple
+              schema:
+                type: string
+                format: uri
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CabinResponse"
+        "400":
+          description: Invalid input; fields holds the detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/cabins/{cabinId}/bookings:
+    post:
+      tags:
+      - Guest booking
+      summary: Book a cabin
+      description: "Sending the same request again with the same Idempotency-Key never\
+        \ creates a second booking: the original booking is returned."
+      operationId: book
+      parameters:
+      - name: cabinId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Idempotency-Key
+        in: header
+        description: One unique value per booking attempt (a UUID is recommended);
+          send the same value on every retry
+        required: true
+        schema:
+          type: string
+          pattern: "^[A-Za-z0-9-]{8,64}$"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CabinBookingRequest"
+        required: true
+      responses:
+        "201":
+          description: "Booking created, or the original booking returned for a repeat\
+            \ of the same request"
+          headers:
+            Idempotent-Replayed:
+              description: '"true" when this is a replay of an earlier request'
+              style: simple
+              schema:
+                type: string
+                enum:
+                - "true"
+            Location:
+              description: URI of the booking
+              style: simple
+              schema:
+                type: string
+                format: uri
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CabinBookingResponse"
+        "400":
+          description: "Invalid input, or Idempotency-Key missing or malformed; fields\
+            \ holds the detail"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Cabin not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "409":
+          description: Cabin already booked for overlapping dates
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "422":
+          description: Idempotency-Key already used for a different request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/bookings:
+    get:
+      tags:
+      - Bookings (front desk)
+      summary: List bookings
+      description: Optionally only the bookings for one cabin.
+      operationId: list_1
+      parameters:
+      - name: cabinId
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: Active bookings
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/BookingResponse"
+    post:
+      tags:
+      - Bookings (front desk)
+      summary: Make a booking
+      operationId: create_1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BookingRequest"
+        required: true
+      responses:
+        "201":
+          description: Booking created
+          headers:
+            Location:
+              description: URI of the booking
+              style: simple
+              schema:
+                type: string
+                format: uri
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookingResponse"
+        "400":
+          description: "Invalid input, or check-out not after check-in"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Cabin not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/cabins/{cabinId}/availability:
+    get:
+      tags:
+      - Guest booking
+      summary: Check availability and price
+      description: "Booked date ranges and, when the cabin is free, a price quote.\
+        \ A snapshot, not a reservation: a booking can still return 409."
+      operationId: availability
+      parameters:
+      - name: cabinId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: from
+        in: query
+        description: "First night, yyyy-MM-dd"
+        required: true
+        schema:
+          type: string
+          format: date
+        example: 2027-02-10
+      - name: to
+        in: query
+        description: "Check-out day, yyyy-MM-dd"
+        required: true
+        schema:
+          type: string
+          format: date
+        example: 2027-02-13
+      responses:
+        "200":
+          description: Availability for the window
+          headers:
+            Cache-Control:
+              description: Always no-store
+              style: simple
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AvailabilityResponse"
+        "400":
+          description: "from/to missing, badly formatted, in the past, in the wrong\
+            \ order or more than 90 nights apart"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Cabin not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/bookings/{bookingId}/history:
+    get:
+      tags:
+      - Booking history
+      summary: Get a booking's history
+      description: "Every event for the booking, oldest first, each with a snapshot\
+        \ of the booking. Still available after the booking is cancelled."
+      operationId: history
+      parameters:
+      - name: bookingId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: The booking's events
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/BookingEventResponse"
+        "404":
+          description: No booking with this id has ever existed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+components:
+  schemas:
+    CabinRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+        sleeps:
+          type: integer
+          format: int32
+          minimum: 1
+        nightlyRate:
+          type: number
+          minimum: 0.00
+      required:
+      - name
+      - nightlyRate
+    CabinResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        sleeps:
+          type: integer
+          format: int32
+        nightlyRate:
+          type: number
+    ApiError:
+      type: object
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+        status:
+          type: integer
+          format: int32
+        error:
+          type: string
+        message:
+          type: string
+        fields:
+          type: object
+          additionalProperties:
+            type: string
+    BookingRequest:
+      type: object
+      properties:
+        cabinId:
+          type: integer
+          format: int64
+        checkIn:
+          type: string
+          format: date
+        checkOut:
+          type: string
+          format: date
+        guests:
+          type: integer
+          format: int32
+          minimum: 1
+        guestName:
+          type: string
+          minLength: 1
+        phone:
+          type: string
+          minLength: 1
+      required:
+      - cabinId
+      - checkIn
+      - checkOut
+      - guestName
+      - phone
+    BookingResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        cabinId:
+          type: integer
+          format: int64
+        checkIn:
+          type: string
+          format: date
+        checkOut:
+          type: string
+          format: date
+        guests:
+          type: integer
+          format: int32
+        guestName:
+          type: string
+        phone:
+          type: string
+    CabinBookingRequest:
+      type: object
+      properties:
+        checkIn:
+          type: string
+          format: date
+        checkOut:
+          type: string
+          format: date
+        guests:
+          type: integer
+          format: int32
+          minimum: 1
+        guestName:
+          type: string
+          minLength: 1
+        phone:
+          type: string
+          minLength: 1
+      required:
+      - checkIn
+      - checkOut
+      - guestName
+      - guests
+      - phone
+    CabinBookingResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        cabinId:
+          type: integer
+          format: int64
+        checkIn:
+          type: string
+          format: date
+        checkOut:
+          type: string
+          format: date
+        guests:
+          type: integer
+          format: int32
+        guestName:
+          type: string
+        phone:
+          type: string
+        price:
+          $ref: "#/components/schemas/PriceResponse"
+    Night:
+      type: object
+      properties:
+        date:
+          type: string
+          format: date
+        rate:
+          type: number
+    PriceResponse:
+      type: object
+      properties:
+        currency:
+          type: string
+        nights:
+          type: array
+          items:
+            $ref: "#/components/schemas/Night"
+        total:
+          type: number
+    AvailabilityResponse:
+      type: object
+      properties:
+        cabinId:
+          type: integer
+          format: int64
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        available:
+          type: boolean
+        bookedRanges:
+          type: array
+          items:
+            $ref: "#/components/schemas/DateRange"
+        quote:
+          $ref: "#/components/schemas/PriceResponse"
+    DateRange:
+      type: object
+      properties:
+        checkIn:
+          type: string
+          format: date
+        checkOut:
+          type: string
+          format: date
+    BookingEventResponse:
+      type: object
+      properties:
+        eventId:
+          type: integer
+          format: int64
+        type:
+          type: string
+          enum:
+          - IMPORTED
+          - CREATED
+          - UPDATED
+          - CANCELLED
+        source:
+          type: string
+          enum:
+          - SYSTEM
+          - GUEST_API
+          - FRONT_DESK
+        occurredAt:
+          type: string
+          format: date-time
+        booking:
+          $ref: "#/components/schemas/CabinBookingResponse"
