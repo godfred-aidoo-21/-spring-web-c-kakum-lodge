@@ -26,6 +26,10 @@ public class BookingHistoryService {
         history.append(new BookingEvent(null, booking.getId(), type, source, Instant.now(clock), booking));
     }
 
+    public boolean hasHistory(Long bookingId) {
+        return history.existsByBookingId(bookingId);
+    }
+
     /** Every event for the booking, oldest first. Still works after the booking is cancelled. */
     public List<BookingEventResponse> historyOf(Long bookingId) {
         List<BookingEvent> events = history.findByBookingId(bookingId);

@@ -23,22 +23,32 @@ public class BookingRepository {
     }
 
     public List<Booking> findAll() {
-        return store.values().stream().sorted(Comparator.comparing(Booking::getId)).toList();
+        return store.values().stream()
+                .sorted(Comparator.comparing(Booking::getId))
+                .toList();
     }
 
+    /** Filters first, so only this cabin's bookings are sorted. */
     public List<Booking> findByCabinId(Long cabinId) {
-        return findAll().stream().filter(b -> b.getCabinId().equals(cabinId)).toList();
+        return store.values().stream()
+                .filter(booking -> booking.getCabinId().equals(cabinId))
+                .sorted(Comparator.comparing(Booking::getId))
+                .toList();
     }
 
-    public Optional<Booking> findById(Long id) { return Optional.ofNullable(store.get(id)); }
+    public Optional<Booking> findById(Long id) {
+        return Optional.ofNullable(store.get(id));
+    }
 
-    public Booking save(Booking b) {
-        Long id = b.getId() != null ? b.getId() : sequence.incrementAndGet();
-        Booking saved = new Booking(id, b.getCabinId(), b.getCheckIn(), b.getCheckOut(),
-                b.getGuests(), b.getGuestName(), b.getPhone(), b.getPrice());
+    public Booking save(Booking booking) {
+        Long id = booking.getId() != null ? booking.getId() : sequence.incrementAndGet();
+        Booking saved = new Booking(id, booking.getCabinId(), booking.getCheckIn(), booking.getCheckOut(),
+                booking.getGuests(), booking.getGuestName(), booking.getPhone(), booking.getPrice());
         store.put(id, saved);
         return saved;
     }
 
-    public void deleteById(Long id) { store.remove(id); }
+    public void deleteById(Long id) {
+        store.remove(id);
+    }
 }

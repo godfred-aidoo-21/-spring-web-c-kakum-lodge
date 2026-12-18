@@ -28,24 +28,30 @@ public class BookingService {
 
     public List<BookingResponse> list(Long cabinId) {
         List<Booking> found = cabinId == null ? bookings.findAll() : bookings.findByCabinId(cabinId);
-        return found.stream().map(BookingService::toResponse).toList();
+        return found.stream()
+                .map(BookingService::toResponse)
+                .toList();
     }
 
-    public BookingResponse get(Long id) { return toResponse(find(id)); }
+    public BookingResponse get(Long id) {
+        return toResponse(find(id));
+    }
 
-    public BookingResponse create(BookingRequest r) {
-        checkRequest(r);
-        Booking saved = bookings.save(new Booking(null, r.cabinId(), r.checkIn(), r.checkOut(),
-                r.guests(), r.guestName(), r.phone()));
+    public BookingResponse create(BookingRequest request) {
+        checkRequest(request);
+        Booking booking = new Booking(null, request.cabinId(), request.checkIn(), request.checkOut(),
+                request.guests(), request.guestName(), request.phone());
+        Booking saved = bookings.save(booking);
         history.record(saved, BookingEvent.Type.CREATED, BookingEvent.Source.FRONT_DESK);
         return toResponse(saved);
     }
 
-    public BookingResponse update(Long id, BookingRequest r) {
+    public BookingResponse update(Long id, BookingRequest request) {
         Booking existing = find(id);
-        checkRequest(r);
-        Booking saved = bookings.save(new Booking(id, r.cabinId(), r.checkIn(), r.checkOut(),
-                r.guests(), r.guestName(), r.phone(), keptPrice(existing, r)));
+        checkRequest(request);
+        Booking booking = new Booking(id, request.cabinId(), request.checkIn(), request.checkOut(),
+                request.guests(), request.guestName(), request.phone(), keptPrice(existing, request));
+        Booking saved = bookings.save(booking);
         history.record(saved, BookingEvent.Type.UPDATED, BookingEvent.Source.FRONT_DESK);
         return toResponse(saved);
     }
@@ -57,28 +63,29 @@ public class BookingService {
     }
 
     /** The agreed price still applies only if the cabin and dates are unchanged. History keeps the original either way. */
-    private static PriceQuote keptPrice(Booking existing, BookingRequest r) {
-        boolean sameStay = existing.getCabinId().equals(r.cabinId())
-                && existing.getCheckIn().equals(r.checkIn())
-                && existing.getCheckOut().equals(r.checkOut());
+    private static PriceQuote keptPrice(Booking existing, BookingRequest request) {
+        boolean sameStay = existing.getCabinId().equals(request.cabinId())
+                && existing.getCheckIn().equals(request.checkIn())
+                && existing.getCheckOut().equals(request.checkOut());
         return sameStay ? existing.getPrice() : null;
     }
 
-    private void checkRequest(BookingRequest r) {
-        if (!cabins.existsById(r.cabinId())) {
-            throw new NotFoundException("Cabin " + r.cabinId() + " not found");
+    private void checkRequest(BookingRequest request) {
+        if (!cabins.existsById(request.cabinId())) {
+            throw new NotFoundException("Cabin " + request.cabinId() + " not found");
         }
-        if (!r.checkOut().isAfter(r.checkIn())) {
+        if (!request.checkOut().isAfter(request.checkIn())) {
             throw new BadRequestException("Check-out must be after check-in");
         }
     }
 
     private Booking find(Long id) {
-        return bookings.findById(id).orElseThrow(() -> new NotFoundException("Booking " + id + " not found"));
+        return bookings.findById(id)
+                .orElseThrow(() -> new NotFoundException("Booking " + id + " not found"));
     }
 
-    static BookingResponse toResponse(Booking b) {
-        return new BookingResponse(b.getId(), b.getCabinId(), b.getCheckIn(), b.getCheckOut(),
-                b.getGuests(), b.getGuestName(), b.getPhone());
+    static BookingResponse toResponse(Booking booking) {
+        return new BookingResponse(booking.getId(), booking.getCabinId(), booking.getCheckIn(), booking.getCheckOut(),
+                booking.getGuests(), booking.getGuestName(), booking.getPhone());
     }
 }

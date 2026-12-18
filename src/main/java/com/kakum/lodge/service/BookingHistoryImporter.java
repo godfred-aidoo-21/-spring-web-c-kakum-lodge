@@ -8,9 +8,9 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
 
 /**
- * At startup, gives every booking that already exists an IMPORTED event,
- * so its history starts somewhere. We never saw these bookings being created,
- * so we don't pretend we did.
+ * At startup, gives every booking that has no history yet an IMPORTED event,
+ * so its history starts somewhere. Bookings that already have history are skipped,
+ * so running it again never duplicates events.
  */
 @Component
 public class BookingHistoryImporter implements ApplicationRunner {
@@ -26,7 +26,9 @@ public class BookingHistoryImporter implements ApplicationRunner {
     @Override
     public void run(ApplicationArguments args) {
         for (Booking booking : bookings.findAll()) {
-            history.record(booking, BookingEvent.Type.IMPORTED, BookingEvent.Source.SYSTEM);
+            if (!history.hasHistory(booking.getId())) {
+                history.record(booking, BookingEvent.Type.IMPORTED, BookingEvent.Source.SYSTEM);
+            }
         }
     }
 }

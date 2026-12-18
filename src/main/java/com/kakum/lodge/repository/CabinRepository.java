@@ -24,19 +24,27 @@ public class CabinRepository {
     }
 
     public List<Cabin> findAll() {
-        return store.values().stream().sorted(Comparator.comparing(Cabin::getId)).toList();
+        return store.values().stream()
+                .sorted(Comparator.comparing(Cabin::getId))
+                .toList();
     }
 
-    public Optional<Cabin> findById(Long id) { return Optional.ofNullable(store.get(id)); }
+    public Optional<Cabin> findById(Long id) {
+        return Optional.ofNullable(store.get(id));
+    }
 
-    public boolean existsById(Long id) { return store.containsKey(id); }
+    public boolean existsById(Long id) {
+        return store.containsKey(id);
+    }
 
-    public Cabin save(Cabin c) {
-        Long id = c.getId() != null ? c.getId() : sequence.incrementAndGet();
-        Cabin saved = new Cabin(id, c.getName(), c.getSleeps(), c.getNightlyRate());
+    public Cabin save(Cabin cabin) {
+        Long id = cabin.getId() != null ? cabin.getId() : sequence.incrementAndGet();
+        Cabin saved = new Cabin(id, cabin.getName(), cabin.getSleeps(), cabin.getNightlyRate());
         store.put(id, saved);
         return saved;
     }
 
-    public void deleteById(Long id) { store.remove(id); }
+    public void deleteById(Long id) {
+        store.remove(id);
+    }
 }
