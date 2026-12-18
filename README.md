@@ -22,7 +22,8 @@ mvn spring-boot:run      # starts the API on http://localhost:8080
 mvn test                 # runs all tests
 ```
 
-The API description is at `http://localhost:8080/swagger-ui.html`.
+The API description is at `http://localhost:8080/swagger-ui.html`. A copy of the OpenAPI spec,
+including every status code and the `ApiError` error shape, is in [docs/openapi.yaml](docs/openapi.yaml).
 
 ## Endpoints
 
@@ -67,12 +68,14 @@ kakum-lodge/
 ├── pom.xml                                           Maven build and dependencies
 ├── README.md                                         Project overview
 ├── docs/
-│   └── API-DESIGN.md                                 API design note
+│   ├── API-DESIGN.md                                 API design note
+│   └── openapi.yaml                                  OpenAPI spec
 └── src/
     ├── main/java/com/kakum/lodge/
     │   ├── LodgeApiApplication.java                  Starts the application
     │   ├── config/
-    │   │   └── ClockConfig.java                      Lodge time zone for "today"
+    │   │   ├── ClockConfig.java                      Lodge time zone for "today"
+    │   │   └── OpenApiConfig.java                    API title and description
     │   ├── controller/
     │   │   ├── CabinController.java                  Cabin endpoints
     │   │   ├── BookingController.java                Front-desk booking endpoints
@@ -289,3 +292,14 @@ which are unchanged.
 
 **Pricing**
 - One rate per night, total is the exact sum, money kept at 2 decimal places (`BigDecimal`).
+
+### What is not covered
+
+- **Restarts and multiple servers.** Data and locks are in memory, so nothing survives a restart
+  and the locks only protect a single instance.
+- **Concurrency over HTTP.** The concurrency tests call the service directly, not through a
+  running server.
+- **Front-desk double-booking.** `POST` and `PUT /api/bookings` are unchanged and do not run the
+  overlap check. The tests confirm they still behave as before, not that they prevent clashes.
+- **Seasonal pricing and load.** Only flat-rate pricing exists to test, and there are no load or
+  performance tests.
