@@ -1,5 +1,5 @@
 package com.kakum.lodge.model;
 
-/** What a successful guest booking request produced, so a retry with the same key can be replayed. */
+/** A successful guest booking request, kept so a retry with the same key gets the same booking back. */
 public record IdempotencyRecord(String key, String fingerprint, Booking booking) {
 }

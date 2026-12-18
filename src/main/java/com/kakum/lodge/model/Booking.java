@@ -5,6 +5,7 @@ import com.kakum.lodge.pricing.PriceQuote;
 import java.time.LocalDate;
 
 public class Booking {
+
     private final Long id;
     private final Long cabinId;
     private final LocalDate checkIn;
@@ -12,7 +13,7 @@ public class Booking {
     private final int guests;
     private final String guestName;
     private final String phone;
-    private final PriceQuote price;
+    private final PriceQuote price; // null when the booking was never priced
 
     public Booking(Long id, Long cabinId, LocalDate checkIn, LocalDate checkOut,
                    int guests, String guestName, String phone) {
@@ -31,7 +32,7 @@ public class Booking {
         this.price = price;
     }
 
-    /** Stays are half-open [checkIn, checkOut): a check-out day can be someone else's check-in day. */
+    /** Check-out day is free, so a stay ending on the 23rd does not clash with one starting on the 23rd. */
     public boolean overlaps(LocalDate otherCheckIn, LocalDate otherCheckOut) {
         return checkIn.isBefore(otherCheckOut) && otherCheckIn.isBefore(checkOut);
     }
@@ -43,6 +44,5 @@ public class Booking {
     public int getGuests() { return guests; }
     public String getGuestName() { return guestName; }
     public String getPhone() { return phone; }
-    /** The price agreed when the booking was made, or null when it was not priced (front desk, imported). */
     public PriceQuote getPrice() { return price; }
 }
