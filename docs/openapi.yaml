@@ -248,7 +248,7 @@ paths:
       - name: Idempotency-Key
         in: header
         description: One unique value per booking attempt (a UUID is recommended);
-          send the same value on every retry
+          send the same value on every retry. Remembered for 24 hours by default (lodge.idempotency-key-ttl).
         required: true
         schema:
           type: string
@@ -282,8 +282,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/CabinBookingResponse"
         "400":
-          description: "Invalid input, or Idempotency-Key missing or malformed; fields\
-            \ holds the detail"
+          description: "Invalid input (e.g. check-in in the past, stay over 90 nights,\
+            \ guestName over 100 or phone over 20 characters, more guests than the\
+            \ cabin sleeps), or Idempotency-Key missing or malformed; fields holds\
+            \ the detail"
           content:
             application/json:
               schema:
@@ -434,10 +436,12 @@ paths:
       parameters:
       - name: bookingId
         in: path
+        description: Booking id. Ids are positive; a zero or negative id returns 404.
         required: true
         schema:
           type: integer
           format: int64
+        example: 3
       responses:
         "200":
           description: The booking's events
@@ -448,7 +452,8 @@ paths:
                 items:
                   $ref: "#/components/schemas/BookingEventResponse"
         "404":
-          description: No booking with this id has ever existed
+          description: No booking with this id has ever existed (including a zero
+            or negative id)
           content:
             application/json:
               schema:
@@ -566,10 +571,12 @@ components:
           minimum: 1
         guestName:
           type: string
-          minLength: 1
+          maxLength: 100
+          minLength: 0
         phone:
           type: string
-          minLength: 1
+          maxLength: 20
+          minLength: 0
       required:
       - checkIn
       - checkOut

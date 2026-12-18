@@ -46,7 +46,7 @@ public class CabinBookingController {
                     @Header(name = REPLAYED_HEADER, description = "\"true\" when this is a replay of an earlier request",
                             schema = @Schema(type = "string", allowableValues = "true"))},
             content = @Content(mediaType = JSON, schema = @Schema(implementation = CabinBookingResponse.class)))
-    @ApiResponse(responseCode = "400", description = "Invalid input, or Idempotency-Key missing or malformed; fields holds the detail",
+    @ApiResponse(responseCode = "400", description = "Invalid input (e.g. check-in in the past, stay over 90 nights, guestName over 100 or phone over 20 characters, more guests than the cabin sleeps), or Idempotency-Key missing or malformed; fields holds the detail",
             content = @Content(mediaType = JSON, schema = @Schema(implementation = ApiError.class)))
     @ApiResponse(responseCode = "404", description = "Cabin not found",
             content = @Content(mediaType = JSON, schema = @Schema(implementation = ApiError.class)))
@@ -57,7 +57,7 @@ public class CabinBookingController {
     public ResponseEntity<CabinBookingResponse> book(
             @PathVariable Long cabinId,
             @Parameter(name = CabinBookingService.IDEMPOTENCY_KEY, in = ParameterIn.HEADER, required = true,
-                    description = "One unique value per booking attempt (a UUID is recommended); send the same value on every retry",
+                    description = "One unique value per booking attempt (a UUID is recommended); send the same value on every retry. Remembered for 24 hours by default (lodge.idempotency-key-ttl).",
                     schema = @Schema(type = "string", pattern = "^[A-Za-z0-9-]{8,64}$"))
             @RequestHeader(name = CabinBookingService.IDEMPOTENCY_KEY, required = false) String idempotencyKey,
             @Valid @RequestBody CabinBookingRequest request) {

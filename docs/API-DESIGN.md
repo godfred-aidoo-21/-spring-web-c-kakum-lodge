@@ -50,9 +50,10 @@ Content-Type: application/json
 | Field | Rule (violations give 400 with field detail) |
 | --- | --- |
 | `checkIn` | required; today or later in **lodge time** (section 10) |
-| `checkOut` | required; after `checkIn` |
+| `checkOut` | required; after `checkIn`; at most **90 nights** after `checkIn` (checked on the DTO and again in the service) |
 | `guests` | required; at least 1 and no more than the cabin's `sleeps` |
-| `guestName`, `phone` | required; not blank |
+| `guestName` | required; not blank; at most 100 characters |
+| `phone` | required; not blank; at most 20 characters |
 | `Idempotency-Key` header | required; 8 to 64 characters, only letters, digits and `-` (a UUID is recommended) |
 
 ### Response (201)
@@ -77,7 +78,7 @@ Location: /api/bookings/3
 | --- | --- | --- |
 | **201 Created** | Booking created, **or** the original response replayed for a repeat of the same request (section 4) | Booking + `Location` header |
 | **200 OK** | `GET` history or availability | Resource |
-| **400 Bad Request** | Bean Validation failure; `checkIn` in the past; `checkOut` not after `checkIn`; `guests` more than the cabin sleeps; `Idempotency-Key` missing or malformed; unreadable JSON or date; invalid availability window | `ApiError` with `fields` filled per field |
+| **400 Bad Request** | Bean Validation failure (including name or phone too long, stay over 90 nights); `checkIn` in the past; `checkOut` not after `checkIn`; `guests` more than the cabin sleeps; `Idempotency-Key` missing or malformed; unreadable JSON or date; invalid availability window | `ApiError` with `fields` filled per field |
 | **404 Not Found** | Unknown `cabinId`; unknown `bookingId` on `/history` | `ApiError` |
 | **409 Conflict** | Cabin already has an **active** booking for overlapping dates | `ApiError` whose message names the clashing date range (no other guest's personal data) |
 | **422 Unprocessable Content** | `Idempotency-Key` reused with a **different** request | `ApiError` |
@@ -99,6 +100,7 @@ retry.
 | Situation | Behaviour |
 | --- | --- |
 | New key | Process normally. **If it succeeds**, store `key → (fingerprint, booking)` in the same step as the booking (section 6). |
+| Same key after it expires | Keys are remembered for **24 hours** (`lodge.idempotency-key-ttl`), then removed so the store cannot grow without bound. A request after that is treated as new. |
 | Same key, same fingerprint (a retry) | **No new booking.** Return the original response: `201`, same body, same `Location`, plus the header `Idempotent-Replayed: true`. |
 | Same key, different fingerprint | `422`. The client reused a key for a different booking, which is a client bug, so we refuse it instead of guessing. |
 | Two copies of the same request arrive **at the same time** | Serialised by the **key lock** (section 5). The first creates the booking; the second waits, then gets the replay. |
@@ -134,7 +136,7 @@ Two different problems need two different locks, both held in the **service laye
 
 | Lock | Guards against | Scope |
 | --- | --- | --- |
-| **Key lock** (one per `Idempotency-Key`) | The *same* request arriving twice at once and both creating a booking | Covers looking up the key, creating the booking and storing the key record |
+| **Key lock** (a fixed set of 256 locks, chosen by the key's hash) | The *same* request arriving twice at once and both creating a booking | Covers looking up the key, creating the booking and storing the key record |
 | **Cabin lock** (one per `cabinId`) | *Different* requests for overlapping dates both passing the overlap check | Covers the overlap check and the save only |
 
 **Order of operations for `POST /api/cabins/{cabinId}/bookings`:**
@@ -233,7 +235,7 @@ booking would contain.
   `cabin.nightlyRate` for every night.
 - **Money is always `java.math.BigDecimal`**, never `double` or `float`. Rates and totals use
   scale 2 with `RoundingMode.HALF_UP`, and the total is the exact sum of the nightly rates.
-  Currency is a field on the quote (`"GHS"`).
+  Currency is a field on the quote, set by `lodge.currency` (`GHS`).
 - When seasonal pricing ships, a `SeasonalPricingPolicy` replaces the flat one and nights start
   showing different rates. **No URI, status code, DTO or client change is needed.**
 - Because the price is frozen at booking time, introducing seasons never changes the price of a
@@ -243,7 +245,7 @@ booking would contain.
 
 - The lodge is in Ghana, so **"today" means the current date in `Africa/Accra`** (UTC+0, no
   daylight saving). The server machine's default time zone is never used.
-- A single `java.time.Clock` bean set to `Africa/Accra` is injected wherever "today" is needed.
+- A single `java.time.Clock` bean, using the zone in `lodge.time-zone` (`Africa/Accra`), is injected wherever "today" is needed.
   The "not in the past" checks for `checkIn` and the availability `from` are done in the service
   with `LocalDate.now(clock)`, not with `@FutureOrPresent`, which would use the JVM's default
   zone. Tests use a fixed `Clock`, so date-based tests are deterministic.

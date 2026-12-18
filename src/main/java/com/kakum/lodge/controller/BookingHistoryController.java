@@ -4,6 +4,7 @@ import com.kakum.lodge.dto.BookingEventResponse;
 import com.kakum.lodge.service.BookingHistoryService;
 import com.kakum.lodge.web.GlobalExceptionHandler.ApiError;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -33,9 +34,11 @@ public class BookingHistoryController {
                     + "Still available after the booking is cancelled.")
     @ApiResponse(responseCode = "200", description = "The booking's events",
             content = @Content(mediaType = JSON, array = @ArraySchema(schema = @Schema(implementation = BookingEventResponse.class))))
-    @ApiResponse(responseCode = "404", description = "No booking with this id has ever existed",
+    @ApiResponse(responseCode = "404", description = "No booking with this id has ever existed (including a zero or negative id)",
             content = @Content(mediaType = JSON, schema = @Schema(implementation = ApiError.class)))
-    public List<BookingEventResponse> history(@PathVariable Long bookingId) {
+    public List<BookingEventResponse> history(
+            @Parameter(description = "Booking id. Ids are positive; a zero or negative id returns 404.", example = "3")
+            @PathVariable Long bookingId) {
         return service.historyOf(bookingId);
     }
 }

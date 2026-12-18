@@ -25,6 +25,16 @@ mvn test                 # runs all tests
 The API description is at `http://localhost:8080/swagger-ui.html`. A copy of the OpenAPI spec,
 including every status code and the `ApiError` error shape, is in [docs/openapi.yaml](docs/openapi.yaml).
 
+### Settings
+
+Set in `src/main/resources/application.properties`, so they can change without a rebuild:
+
+| Property | Default | What it controls |
+| --- | --- | --- |
+| `lodge.time-zone` | `Africa/Accra` | The time zone that decides what "today" is |
+| `lodge.currency` | `GHS` | The currency prices are quoted in |
+| `lodge.idempotency-key-ttl` | `24h` | How long a booking's `Idempotency-Key` is remembered |
+
 ## Endpoints
 
 ### Front desk (unchanged)
@@ -61,6 +71,9 @@ curl -i -X POST http://localhost:8080/api/cabins/2/bookings \
 
 Send the same command again with the same key: you get the same booking back, not a new one.
 
+**Input limits:** `guestName` at most 100 characters, `phone` at most 20, a stay of at most 90
+nights. Anything over a limit is rejected with `400` and the field that is wrong.
+
 ## File structure
 
 ```
@@ -71,10 +84,13 @@ kakum-lodge/
 │   ├── API-DESIGN.md                                 API design note
 │   └── openapi.yaml                                  OpenAPI spec
 └── src/
+    ├── main/resources/
+    │   └── application.properties                    App and lodge settings
     ├── main/java/com/kakum/lodge/
     │   ├── LodgeApiApplication.java                  Starts the application
     │   ├── config/
-    │   │   ├── ClockConfig.java                      Lodge time zone for "today"
+    │   │   ├── LodgeProperties.java                  Typed lodge settings
+    │   │   ├── ClockConfig.java                      Clock in the lodge time zone
     │   │   └── OpenApiConfig.java                    API title and description
     │   ├── controller/
     │   │   ├── CabinController.java                  Cabin endpoints
@@ -92,7 +108,7 @@ kakum-lodge/
     │   │   ├── CabinRepository.java                  Stores cabins
     │   │   ├── BookingRepository.java                Stores bookings
     │   │   ├── BookingHistoryRepository.java         Stores history events (append-only)
-    │   │   └── IdempotencyRepository.java            Stores idempotency keys
+    │   │   └── IdempotencyRepository.java            Stores idempotency keys (expiring)
     │   ├── model/
     │   │   ├── Cabin.java                            A cabin
     │   │   ├── Booking.java                          A booking and its agreed price
@@ -103,7 +119,10 @@ kakum-lodge/
     │   │   ├── FlatRatePricingPolicy.java            Same rate every night
     │   │   ├── PriceQuote.java                       Price breakdown and total
     │   │   ├── NightlyRate.java                      Rate for one night
-    │   │   └── Money.java                            Currency and rounding
+    │   │   └── Money.java                            Rounding to 2 decimal places
+    │   ├── validation/
+    │   │   ├── MaxStay.java                          Maximum stay length rule
+    │   │   └── MaxStayValidator.java                 Checks the maximum stay length
     │   ├── dto/
     │   │   ├── CabinRequest.java                     Cabin input
     │   │   ├── CabinResponse.java                    Cabin output
@@ -129,11 +148,16 @@ kakum-lodge/
         ├── CabinBookingConcurrencyTest.java          Simultaneous request tests
         ├── BookingHistoryApiTest.java                History endpoint tests
         ├── AvailabilityApiTest.java                  Availability endpoint tests
+        ├── LodgePropertiesTest.java                  Settings tests
         ├── FixedClockConfig.java                     Fixed "today" for tests
         ├── pricing/FlatRatePricingPolicyTest.java    Pricing tests
+        ├── repository/
+        │   ├── BookingHistoryRepositoryTest.java     History store tests
+        │   └── IdempotencyRepositoryTest.java        Key expiry tests
         └── service/
             ├── CabinBookingServiceTest.java          Guest booking unit tests (Mockito)
             ├── BookingHistoryServiceTest.java        History unit tests (Mockito)
+            ├── BookingHistoryImporterTest.java       Startup import unit tests (Mockito)
             └── BookingServiceTest.java               Front-desk unit tests (Mockito)
 ```
 
@@ -169,6 +193,9 @@ retry with the same key gets the original booking back instead of a new one.
 - **All checks run first, then one commit step** writes the booking, its history event and the
   key record together, while both locks are held. A retry can never find a booking without its
   key, or a key without its booking.
+- **Bounded memory.** Keys are remembered for 24 hours (configurable) and expired keys are
+  removed, and keys share a fixed set of 256 locks. A client sending endless new keys cannot
+  make either grow without limit.
 
 ### 2. Status codes
 
@@ -234,14 +261,15 @@ and, when the cabin is free, the same per-night price quote a booking would get.
 
 ## Test notes
 
-Run everything with `mvn test`. **63 tests, all passing**, including the 14 original tests,
+Run everything with `mvn test`. **75 tests, all passing**, including the 14 original tests,
 which are unchanged.
 
 ### How the tests are organised
 
 | Kind | Files | What it proves |
 | --- | --- | --- |
-| **Unit (JUnit 5 + Mockito)** | `service/CabinBookingServiceTest`, `service/BookingHistoryServiceTest`, `service/BookingServiceTest`, `pricing/FlatRatePricingPolicyTest` | The service logic in isolation: what gets saved, in what order, and what is never touched when a request fails. Repositories, pricing and the clock are mocked or fixed. |
+| **Unit (JUnit 5 + Mockito)** | `service/CabinBookingServiceTest`, `service/BookingHistoryServiceTest`, `service/BookingServiceTest`, `service/BookingHistoryImporterTest`, `repository/BookingHistoryRepositoryTest`, `repository/IdempotencyRepositoryTest`, `pricing/FlatRatePricingPolicyTest` | The logic in isolation: what gets saved, in what order, what is never touched when a request fails, and when keys expire. Repositories, pricing and the clock are mocked or fixed. |
+| **Settings** | `LodgePropertiesTest` | Time zone and currency come from properties, not code. |
 | **API (MockMvc, full Spring context)** | `CabinBookingApiTest`, `BookingHistoryApiTest`, `AvailabilityApiTest` | The real HTTP contract: status codes, `Location` and `Idempotent-Replayed` headers, JSON bodies and the `ApiError` shape with field detail. |
 | **Concurrency (real service, 10 threads)** | `CabinBookingConcurrencyTest` | The locks work. Mocks cannot show this, so it runs against the real service. |
 | **Original contract** | `BookingApiTest`, `CabinApiTest` | The front-desk endpoints behave exactly as before. |
@@ -289,6 +317,13 @@ which are unchanged.
   the history is still readable after the booking itself returns `404`.
 - Front-desk creates are recorded. A front-desk update keeps the agreed price only when the
   cabin and dates are unchanged.
+- The startup import skips bookings that already have history, so it never duplicates events.
+
+**Input limits and key expiry**
+- A name over 100 characters, a phone over 20, or a stay over 90 nights returns `400` with the
+  field. The 90-night limit is also enforced when the service is called directly.
+- A key is remembered within its lifetime, is forgotten after it, and expired keys are removed
+  when new ones are saved.
 
 **Pricing**
 - One rate per night, total is the exact sum, money kept at 2 decimal places (`BigDecimal`).
